@@ -1,0 +1,4 @@
+{
+  "NUXT_PUBLIC_WP_DOMAIN": ["https://api.moustachedesign.fyi"],
+  "NUXT_PUBLIC_CLIENT_URL": ["https://api.moustachedesign.fyi"]
+}

@@ -14,7 +14,7 @@
     "typecheck": "vue-tsc --noEmit",
     "lint:all": "yarn lint && yarn typecheck",
     "format": "prettier --write .",
-    "verify": "yarn nuxt prepare && yarn lint:all && yarn generate && node scripts/smoke-dist.mjs"
+    "verify": "yarn nuxt prepare && yarn lint:all && yarn generate && node scripts/smoke-dist.mjs && node scripts/trial-guardrails.mjs"
   },
   "dependencies": {
     "@nuxt/eslint": "^1.17.0",

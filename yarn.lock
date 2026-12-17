@@ -4514,7 +4514,7 @@ nth-check@^2.1.1:
   dependencies:
     boolbase "^1.0.0"
 
-nuxt@^4.6.4:
+nuxt@^4.7.1:
   version "4.7.1"
   resolved "https://registry.yarnpkg.com/nuxt/-/nuxt-4.7.1.tgz#3c96b966668847e6c49cb5aae1d729eaadce9f99"
   integrity sha512-VcXdf665AufKXfoNY3wnomAqi764KHL5zMYkTyeBLgrjI6tTW7mKfbiBsDuqg8wIrS51H4jkQnQzddtNzhWuYA==

@@ -19,6 +19,13 @@ yarn verify
 scripts/smoke-dist.mjs` and is the primary local and Continuous Integration
 (CI) quality gate. Run it before committing or opening any PR.
 
+Before opening a new PR targeting `main`, check open PRs for overlapping scope
+or duplicate dependency bumps:
+
+```sh
+node scripts/check-open-prs.mjs
+```
+
 ## Boundaries
 
 Only `bovas85` may authorize exceptions in writing on the active PR or issue
@@ -26,6 +33,9 @@ thread before taking any action below:
 
 - Push directly to `main` (stop and ask if a branch policy exception is
   needed).
+- Open a duplicate PR when an open PR targeting `main` already covers the same
+  files or dependency bump (reuse/update the existing PR, or close it as
+  superseded when opening a replacement).
 - Merge any pull request (`bovas85` owns all merges; hand back when ready).
 - Commit secrets, tokens, API keys, `.env` values, or generated build outputs
   (`dist/`, `.nuxt/`, `.output/`).

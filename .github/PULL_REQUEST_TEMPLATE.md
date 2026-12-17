@@ -8,7 +8,7 @@ Cleanup: <!-- none | needed (#issue) | done -->
 
 ## Why
 
-<!-- Problem statement, linked issue (#123), and user/developer impact. -->
+<!-- Problem statement, linked issue (#123), user/developer impact, and any superseded open PRs (#123). -->
 
 ## Testing
 

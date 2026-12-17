@@ -1,10 +1,25 @@
+#!/usr/bin/env node
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const repoRoot = path.resolve(__dirname, '..')
+const DEP_MANIFEST_BASENAMES = new Set([
+  'package.json',
+  'yarn.lock',
+  'pnpm-lock.yaml',
+  'package-lock.json',
+  'bun.lock',
+  'bun.lockb',
+  'Cargo.toml',
+  'Cargo.lock',
+  'go.mod',
+  'go.sum',
+  'pyproject.toml',
+  'requirements.txt',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts'
+])
 
 const STOP_WORDS = new Set([
   'fix',
@@ -32,6 +47,10 @@ const STOP_WORDS = new Set([
   'main'
 ])
 
+function isDependencyManifest(filePath) {
+  return DEP_MANIFEST_BASENAMES.has(path.posix.basename(filePath))
+}
+
 function extractScopeTokens(text) {
   if (!text) {
     return []
@@ -50,6 +69,7 @@ function extractScopeTokens(text) {
 export function findOverlappingPrs({ openPrs, changedFiles, title = '', branch = '' }) {
   const normalizedChanged = new Set(changedFiles.map(file => file.trim()).filter(Boolean))
   const titleTokens = new Set(extractScopeTokens(title))
+  const changedHasDeps = [...normalizedChanged].some(isDependencyManifest)
 
   const matches = []
 
@@ -64,8 +84,7 @@ export function findOverlappingPrs({ openPrs, changedFiles, title = '', branch =
     const prTokens = extractScopeTokens(pr.title)
     const matchingTokens = prTokens.filter(token => titleTokens.has(token))
 
-    const touchesDeps = (normalizedChanged.has('package.json') || normalizedChanged.has('yarn.lock'))
-      && (prFiles.includes('package.json') || prFiles.includes('yarn.lock'))
+    const touchesDeps = changedHasDeps && prFiles.some(isDependencyManifest)
 
     if (overlappingFiles.length > 0 || (touchesDeps && matchingTokens.length > 0)) {
       matches.push({
@@ -82,9 +101,9 @@ export function findOverlappingPrs({ openPrs, changedFiles, title = '', branch =
   return matches
 }
 
-function runCommand(cmd, args) {
+function runCommand(cmd, args, cwd) {
   return execFileSync(cmd, args, {
-    cwd: repoRoot,
+    cwd,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']
   }).trim()
@@ -92,6 +111,8 @@ function runCommand(cmd, args) {
 
 function parseArgs(argv) {
   const options = {
+    cwd: process.cwd(),
+    repo: '',
     base: 'main',
     strict: false,
     selfTest: false,
@@ -105,6 +126,12 @@ function parseArgs(argv) {
       options.strict = true
     } else if (arg === '--self-test') {
       options.selfTest = true
+    } else if (arg === '--cwd' && argv[i + 1]) {
+      options.cwd = path.resolve(argv[i + 1])
+      i += 1
+    } else if (arg === '--repo' && argv[i + 1]) {
+      options.repo = argv[i + 1]
+      i += 1
     } else if (arg === '--base' && argv[i + 1]) {
       options.base = argv[i + 1]
       i += 1
@@ -126,15 +153,22 @@ function runSelfTest() {
       number: 163,
       title: 'fix(deps): upgrade nuxt to ^4.7.1 for vite 8.4.4 compatibility',
       headRefName: 'fix/lint-after-vite-bump',
-      url: 'https://github.com/bovas85/nuxt-headless/pull/163',
+      url: 'https://github.com/example/repo/pull/163',
       files: [{ path: 'package.json' }, { path: 'yarn.lock' }]
     },
     {
       number: 170,
       title: 'docs: update README quickstart',
       headRefName: 'docs/readme-update',
-      url: 'https://github.com/bovas85/nuxt-headless/pull/170',
+      url: 'https://github.com/example/repo/pull/170',
       files: [{ path: 'README.md' }]
+    },
+    {
+      number: 180,
+      title: 'build(deps): bump serde from 1.0.0 to 1.0.1',
+      headRefName: 'dependabot/cargo/serde-1.0.1',
+      url: 'https://github.com/example/repo/pull/180',
+      files: [{ path: 'Cargo.lock' }]
     }
   ]
 
@@ -148,6 +182,16 @@ function runSelfTest() {
   assert.equal(dupByFile[0].number, 163)
   assert.deepEqual(dupByFile[0].overlappingFiles, ['yarn.lock'])
   assert.ok(dupByFile[0].matchingTokens.includes('nuxt'))
+
+  const dupByManifestToken = findOverlappingPrs({
+    openPrs,
+    changedFiles: ['Cargo.toml'],
+    title: 'fix(deps): update serde to 1.0.1',
+    branch: 'fix/serde-update'
+  })
+  assert.equal(dupByManifestToken.length, 1)
+  assert.equal(dupByManifestToken[0].number, 180)
+  assert.ok(dupByManifestToken[0].matchingTokens.includes('serde'))
 
   const selfPr = findOverlappingPrs({
     openPrs,
@@ -164,7 +208,7 @@ function runSelfTest() {
   })
   assert.equal(disjoint.length, 0)
 
-  console.info('[check-open-prs] OK self-test passed (3/3 cases)')
+  console.info('[check-open-prs] OK self-test passed (4/4 cases)')
 }
 
 function main() {
@@ -175,9 +219,9 @@ function main() {
     return
   }
 
-  const branch = runCommand('git', ['rev-parse', '--abbrev-ref', 'HEAD'])
+  const branch = options.files ? '' : runCommand('git', ['rev-parse', '--abbrev-ref', 'HEAD'], options.cwd)
   const changedFiles = options.files ?? (() => {
-    const diffOut = runCommand('git', ['diff', '--name-only', `origin/${options.base}...HEAD`])
+    const diffOut = runCommand('git', ['diff', '--name-only', `origin/${options.base}...HEAD`], options.cwd)
     return diffOut ? diffOut.split('\n').filter(Boolean) : []
   })()
 
@@ -186,7 +230,7 @@ function main() {
     return
   }
 
-  const rawPrs = runCommand('gh', [
+  const ghArgs = [
     'pr',
     'list',
     '--state',
@@ -195,7 +239,12 @@ function main() {
     options.base,
     '--json',
     'number,title,headRefName,files,url'
-  ])
+  ]
+  if (options.repo) {
+    ghArgs.push('--repo', options.repo)
+  }
+
+  const rawPrs = runCommand('gh', ghArgs, options.cwd)
   const openPrs = JSON.parse(rawPrs || '[]')
   const overlaps = findOverlappingPrs({
     openPrs,
